@@ -1,13 +1,17 @@
+from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.interview import evaluate_answer, generate_questions
 from app.matcher import list_roles, match_roles
 from app.parser import parse_resume
 from app.planner import generate_learning_path
+
+FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 
 app = FastAPI(title="CareerPilot AI")
 
@@ -115,3 +119,7 @@ def interview_evaluate(req: EvaluateRequest):
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"AI service failed: {e}")
+
+
+# Keep this at the very end so it does not override the API routes
+app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
