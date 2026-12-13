@@ -11,6 +11,8 @@ from app.matcher import list_roles, match_roles
 from app.parser import parse_resume
 from app.planner import generate_learning_path
 
+from fastapi.responses import RedirectResponse
+
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 
 app = FastAPI(title="CareerPilot AI")
@@ -23,9 +25,9 @@ app.add_middleware(
 )
 
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def home():
-    return {"status": "CareerPilot AI is running"}
+    return RedirectResponse(url="/app/")
 
 
 @app.get("/api/roles")
