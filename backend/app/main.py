@@ -6,6 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.matcher import list_roles, match_roles
 from app.parser import parse_resume
 
+from pydantic import BaseModel, Field
+from app.planner import generate_learning_path
+
 app = FastAPI(title="CareerPilot AI")
 
 app.add_middleware(
@@ -59,3 +62,22 @@ async def analyze(file: UploadFile = File(...), target_role: Optional[str] = For
             raise HTTPException(status_code=404, detail="Unknown role")
         response["target_role"] = chosen
     return response
+class PathRequest(BaseModel):
+    role: str
+    missing_skills: list[str] = []
+    weeks: int = Field(8, ge=2, le=16)
+    hours_per_week: int = Field(8, ge=1, le=40)
+
+
+@app.post("/api/learning-path")
+def learning_path(req: PathRequest):
+    try:
+        return generate_learning_path(
+            req.role, req.missing_skills, req.weeks, req.hours_per_week
+        )
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=502, detail=f"AI service failed: {e}")
