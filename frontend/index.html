@@ -35,6 +35,7 @@ const API = location.protocol === "file:" ? "http://127.0.0.1:8000" : "";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const state = { data: null, target: null };
+let interview = { questions: [], i: 0, scores: [] };
 
 function barColor(p) { return p >= 70 ? "bg-green-500" : p >= 40 ? "bg-amber-500" : "bg-red-500"; }
 
@@ -44,10 +45,22 @@ function chips(list, cls) {
 }
 
 function roleBar(r) {
-  return `<button data-role="${esc(r.role)}" class="role-btn w-full text-left p-3 rounded-xl border hover:border-blue-500">
+  return `<button data-action="pick-role" data-role="${esc(r.role)}" class="w-full text-left p-3 rounded-xl border hover:border-blue-500">
     <div class="flex justify-between text-sm font-medium"><span>${esc(r.role)}</span><span>${r.match_percent}%</span></div>
     <div class="h-2 bg-slate-200 rounded-full mt-2"><div class="h-2 rounded-full ${barColor(r.match_percent)}" style="width:${r.match_percent}%"></div></div>
   </button>`;
+}
+
+function scoreBar(label, v) {
+  return `<div class="mb-2"><div class="flex justify-between text-xs"><span>${label}</span><span>${v}/10</span></div>
+    <div class="h-2 bg-slate-200 rounded-full"><div class="h-2 rounded-full ${barColor(v * 10)}" style="width:${v * 10}%"></div></div></div>`;
+}
+
+async function api(path, body) {
+  const res = await fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong");
+  return data;
 }
 
 function renderGap() {
@@ -62,6 +75,21 @@ function renderGap() {
       <div><p class="text-xs font-semibold text-red-700 mb-1">MISSING (REQUIRED)</p>${chips(t.missing_required, "bg-red-100 text-red-800")}</div>
       <div><p class="text-xs font-semibold text-slate-600 mb-1">NICE TO HAVE</p>${chips(t.missing_nice_to_have, "bg-slate-100 text-slate-700")}</div>
     </div>`;
+  $("pathBox").innerHTML = `
+    <h2 class="font-semibold text-lg">Learning path for ${esc(t.role)}</h2>
+    <div class="flex flex-wrap gap-3 mt-3 items-end">
+      <label class="text-sm">Weeks<br><select id="weeks" class="border rounded-lg p-2"><option>4</option><option selected>6</option><option>8</option><option>12</option></select></label>
+      <label class="text-sm">Hours per week<br><select id="hours" class="border rounded-lg p-2"><option>5</option><option selected>8</option><option>12</option><option>20</option></select></label>
+      <button data-action="make-path" class="bg-blue-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-800 disabled:opacity-50">Generate roadmap</button>
+    </div>
+    <p id="pathMsg" class="text-sm mt-3"></p>
+    <div id="pathOut" class="mt-4 space-y-3"></div>`;
+  $("interviewBox").innerHTML = `
+    <h2 class="font-semibold text-lg">Mock interview for ${esc(t.role)}</h2>
+    <p class="text-sm text-slate-600 mt-1">5 questions. Answer each one, then get AI feedback.</p>
+    <button data-action="start-interview" class="mt-3 bg-blue-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-800 disabled:opacity-50">Start interview</button>
+    <p id="intMsg" class="text-sm mt-3"></p>
+    <div id="intOut" class="mt-4"></div>`;
 }
 
 function render(data) {
@@ -77,18 +105,124 @@ function render(data) {
     </div>
     <div class="bg-white rounded-2xl shadow p-5">
       <h2 class="font-semibold text-lg mb-1">Best-fit roles</h2>
-      <p class="text-xs text-slate-500 mb-3">Click a role to see its skill gap.</p>
+      <p class="text-xs text-slate-500 mb-3">Click a role to see its skill gap, roadmap and interview.</p>
       <div class="space-y-3">${data.all_roles.slice(0, 6).map(roleBar).join("")}</div>
     </div>
-    <div id="gap" class="bg-white rounded-2xl shadow p-5"></div>`;
+    <div id="gap" class="bg-white rounded-2xl shadow p-5"></div>
+    <div id="pathBox" class="bg-white rounded-2xl shadow p-5"></div>
+    <div id="interviewBox" class="bg-white rounded-2xl shadow p-5"></div>
+    <div id="readiness" class="hidden bg-blue-900 text-white rounded-2xl shadow p-5"></div>`;
   renderGap();
 }
 
-$("results").addEventListener("click", (e) => {
-  const btn = e.target.closest(".role-btn");
+function renderPath(p) {
+  return p.weeks.map((w) => `
+    <div class="border rounded-xl p-4">
+      <p class="text-xs font-semibold text-blue-800">WEEK ${esc(w.week)}</p>
+      <p class="font-medium">${esc(w.theme)}</p>
+      <div class="mt-2">${chips(w.skills_covered, "bg-blue-100 text-blue-800")}</div>
+      <ul class="list-disc ml-5 mt-2 text-sm space-y-1">${(w.tasks || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+      <p class="text-xs text-slate-500 mt-2"><b>Resources:</b> ${(w.resources || []).map((r) => esc(r.title) + " (" + esc(r.type) + ")").join(" · ")}</p>
+      <p class="text-sm mt-2"><b>Deliverable:</b> ${esc(w.deliverable)}</p>
+    </div>`).join("");
+}
+
+function showQuestion() {
+  const q = interview.questions[interview.i];
+  if (!q) return showSummary();
+  $("intOut").innerHTML = `
+    <p class="text-xs font-semibold text-blue-800">QUESTION ${interview.i + 1} OF ${interview.questions.length} · ${esc(q.type)}</p>
+    <p class="font-medium mt-1">${esc(q.question)}</p>
+    <textarea id="ans" rows="5" class="w-full border rounded-lg p-3 text-sm mt-3" placeholder="Type your answer here..."></textarea>
+    <button data-action="submit-answer" class="mt-2 bg-blue-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-800 disabled:opacity-50">Submit answer</button>`;
+}
+
+function showSummary() {
+  const avg = Math.round(interview.scores.reduce((a, b) => a + b, 0) / interview.scores.length);
+  const readiness = Math.round(state.target.match_percent * 0.7 + avg * 0.3);
+  $("intOut").innerHTML = `<p class="font-medium">Interview complete. Average score: ${avg}/100</p>`;
+  $("readiness").classList.remove("hidden");
+  $("readiness").innerHTML = `
+    <h2 class="font-semibold text-lg">Your readiness score for ${esc(state.target.role)}</h2>
+    <p class="text-5xl font-bold mt-2">${readiness}%</p>
+    <p class="text-blue-200 text-sm mt-2">70% skill match (${state.target.match_percent}%) + 30% interview performance (${avg}%). Follow the roadmap, practise again, and watch it rise.</p>`;
+  $("readiness").scrollIntoView({ behavior: "smooth" });
+}
+
+$("results").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-action]");
   if (!btn) return;
-  state.target = state.data.all_roles.find((r) => r.role === btn.dataset.role);
-  renderGap();
+  const action = btn.dataset.action;
+
+  if (action === "pick-role") {
+    state.target = state.data.all_roles.find((r) => r.role === btn.dataset.role);
+    interview = { questions: [], i: 0, scores: [] };
+    $("readiness").classList.add("hidden");
+    renderGap();
+  }
+
+  if (action === "make-path") {
+    const t = state.target;
+    const missing = t.missing_required.concat(t.missing_nice_to_have.slice(0, 2));
+    btn.disabled = true;
+    $("pathMsg").className = "text-sm mt-3 text-slate-600";
+    $("pathMsg").textContent = "Generating your roadmap with AI...";
+    try {
+      const p = await api("/api/learning-path", { role: t.role, missing_skills: missing, weeks: +$("weeks").value, hours_per_week: +$("hours").value });
+      $("pathMsg").textContent = "";
+      $("pathOut").innerHTML = renderPath(p);
+    } catch (err) {
+      $("pathMsg").className = "text-sm mt-3 text-red-600";
+      $("pathMsg").textContent = err.message;
+    } finally { btn.disabled = false; }
+  }
+
+  if (action === "start-interview") {
+    btn.disabled = true;
+    $("intMsg").className = "text-sm mt-3 text-slate-600";
+    $("intMsg").textContent = "Preparing questions...";
+    try {
+      const q = await api("/api/interview/questions", { role: state.target.role, skills: state.data.profile.skills, count: 5, difficulty: "beginner" });
+      interview = { questions: q.questions, i: 0, scores: [] };
+      $("intMsg").textContent = "";
+      showQuestion();
+    } catch (err) {
+      $("intMsg").className = "text-sm mt-3 text-red-600";
+      $("intMsg").textContent = err.message;
+    } finally { btn.disabled = false; }
+  }
+
+  if (action === "submit-answer") {
+    const answer = $("ans").value.trim();
+    if (answer.length < 5) { $("intMsg").className = "text-sm mt-3 text-red-600"; $("intMsg").textContent = "Please write a longer answer."; return; }
+    const q = interview.questions[interview.i];
+    btn.disabled = true;
+    $("intMsg").className = "text-sm mt-3 text-slate-600";
+    $("intMsg").textContent = "Evaluating your answer...";
+    try {
+      const r = await api("/api/interview/evaluate", { role: state.target.role, question: q.question, ideal_points: q.ideal_points || [], answer });
+      interview.scores.push(r.overall);
+      $("intMsg").textContent = "";
+      const last = interview.i === interview.questions.length - 1;
+      $("intOut").innerHTML = `
+        <p class="font-medium">${esc(q.question)}</p>
+        <div class="mt-3">${scoreBar("Clarity", r.clarity)}${scoreBar("Technical depth", r.technical_depth)}${scoreBar("Confidence", r.confidence)}</div>
+        <p class="font-semibold mt-2">Overall: ${r.overall}/100</p>
+        <p class="text-xs font-semibold text-green-700 mt-3">STRENGTHS</p>
+        <ul class="list-disc ml-5 text-sm">${(r.strengths || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
+        <p class="text-xs font-semibold text-red-700 mt-3">IMPROVE</p>
+        <ul class="list-disc ml-5 text-sm">${(r.improvements || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
+        <p class="text-xs font-semibold text-blue-800 mt-3">MODEL ANSWER</p>
+        <p class="text-sm">${esc(r.better_answer || "")}</p>
+        <button data-action="next-q" class="mt-4 bg-blue-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-800">${last ? "Finish and see readiness score" : "Next question"}</button>`;
+    } catch (err) {
+      btn.disabled = false;
+      $("intMsg").className = "text-sm mt-3 text-red-600";
+      $("intMsg").textContent = err.message;
+    }
+  }
+
+  if (action === "next-q") { interview.i += 1; showQuestion(); }
 });
 
 async function loadRoles() {
@@ -113,6 +247,7 @@ $("analyzeBtn").addEventListener("click", async () => {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Something went wrong");
     $("msg").textContent = "";
+    interview = { questions: [], i: 0, scores: [] };
     render(body);
   } catch (err) {
     $("msg").className = "text-sm mt-3 text-red-600";
