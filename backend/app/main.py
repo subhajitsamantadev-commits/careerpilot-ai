@@ -2,11 +2,11 @@ from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 
+from app.interview import evaluate_answer, generate_questions
 from app.matcher import list_roles, match_roles
 from app.parser import parse_resume
-
-from pydantic import BaseModel, Field
 from app.planner import generate_learning_path
 
 app = FastAPI(title="CareerPilot AI")
@@ -62,6 +62,8 @@ async def analyze(file: UploadFile = File(...), target_role: Optional[str] = For
             raise HTTPException(status_code=404, detail="Unknown role")
         response["target_role"] = chosen
     return response
+
+
 class PathRequest(BaseModel):
     role: str
     missing_skills: list[str] = []
@@ -78,6 +80,38 @@ def learning_path(req: PathRequest):
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
-        import traceback
-        traceback.print_exc()
+        raise HTTPException(status_code=502, detail=f"AI service failed: {e}")
+
+
+class QuestionsRequest(BaseModel):
+    role: str
+    skills: list[str] = []
+    count: int = Field(5, ge=1, le=10)
+    difficulty: str = "beginner"
+
+
+class EvaluateRequest(BaseModel):
+    role: str
+    question: str
+    ideal_points: list[str] = []
+    answer: str = Field(..., min_length=5, max_length=3000)
+
+
+@app.post("/api/interview/questions")
+def interview_questions(req: QuestionsRequest):
+    try:
+        return generate_questions(req.role, req.skills, req.count, req.difficulty)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"AI service failed: {e}")
+
+
+@app.post("/api/interview/evaluate")
+def interview_evaluate(req: EvaluateRequest):
+    try:
+        return evaluate_answer(req.role, req.question, req.ideal_points, req.answer)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
         raise HTTPException(status_code=502, detail=f"AI service failed: {e}")
