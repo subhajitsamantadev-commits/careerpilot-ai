@@ -1,0 +1,50 @@
+{
+  "Data Analyst": {
+    "required": ["sql", "excel", "python", "pandas", "data visualization", "power bi", "statistics"],
+    "nice_to_have": ["tableau", "numpy", "data analysis", "communication"]
+  },
+  "Machine Learning Engineer": {
+    "required": ["python", "machine learning", "scikit-learn", "pandas", "numpy", "deep learning", "git"],
+    "nice_to_have": ["tensorflow", "pytorch", "docker", "aws", "sql"]
+  },
+  "Data Scientist": {
+    "required": ["python", "statistics", "machine learning", "pandas", "numpy", "sql", "data visualization"],
+    "nice_to_have": ["deep learning", "tensorflow", "nlp", "tableau"]
+  },
+  "Backend Developer": {
+    "required": ["python", "sql", "rest api", "git", "fastapi", "postgresql"],
+    "nice_to_have": ["docker", "aws", "django", "flask", "mongodb", "linux"]
+  },
+  "Frontend Developer": {
+    "required": ["html", "css", "javascript", "react", "git"],
+    "nice_to_have": ["typescript", "figma", "rest api", "node.js"]
+  },
+  "Full Stack Developer": {
+    "required": ["html", "css", "javascript", "react", "node.js", "sql", "git", "rest api"],
+    "nice_to_have": ["mongodb", "typescript", "docker", "express"]
+  },
+  "AI/NLP Engineer": {
+    "required": ["python", "nlp", "deep learning", "pytorch", "machine learning", "git"],
+    "nice_to_have": ["tensorflow", "fastapi", "docker", "aws"]
+  },
+  "DevOps Engineer": {
+    "required": ["linux", "docker", "kubernetes", "git", "aws", "python"],
+    "nice_to_have": ["azure", "github", "sql"]
+  },
+  "Java Developer": {
+    "required": ["java", "spring boot", "sql", "mysql", "rest api", "git"],
+    "nice_to_have": ["docker", "postgresql", "aws"]
+  },
+  "Android Developer": {
+    "required": ["java", "android", "git", "rest api"],
+    "nice_to_have": ["flutter", "sql", "figma"]
+  },
+  "Business Analyst": {
+    "required": ["excel", "sql", "power bi", "communication", "data analysis"],
+    "nice_to_have": ["tableau", "problem solving", "teamwork"]
+  },
+  "Cloud Engineer": {
+    "required": ["aws", "linux", "docker", "python", "git"],
+    "nice_to_have": ["azure", "kubernetes", "sql"]
+  }
+}
