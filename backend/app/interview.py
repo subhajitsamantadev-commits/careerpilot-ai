@@ -1,21 +1,6 @@
-import json
+import re
 
-from google.genai import types
-
-from app.planner import MODEL, _client
-
-
-def _ask_json(prompt, temperature=0.4):
-    client = _client()
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=temperature,
-        ),
-    )
-    return json.loads(response.text)
+from app.planner import generate_json
 
 
 def generate_questions(role, skills, count, difficulty):
@@ -33,7 +18,16 @@ Return ONLY JSON in exactly this shape:
   ]
 }}
 """
-    return _ask_json(prompt, temperature=0.6)
+    # cache=False so every interview gets fresh questions
+    return generate_json(prompt, temperature=0.6, cache=False, required_keys=("questions",))
+
+
+def _score(value):
+    """Turn 8, 8.4 or '8/10' into a whole number from 0 to 10."""
+    match = re.search(r"\d+(?:\.\d+)?", str(value))
+    if not match:
+        return 0
+    return max(0, min(10, round(float(match.group()))))
 
 
 def evaluate_answer(role, question, ideal_points, answer):
@@ -59,10 +53,15 @@ Return ONLY JSON in exactly this shape:
   "better_answer": "a short model answer in 3-4 sentences"
 }}
 """
-    result = _ask_json(prompt, temperature=0.2)
+    result = generate_json(
+        prompt, temperature=0.2, required_keys=("clarity", "technical_depth", "confidence")
+    )
     for key in ("clarity", "technical_depth", "confidence"):
-        result[key] = max(0, min(10, int(result.get(key, 0))))
+        result[key] = _score(result.get(key))
     result["overall"] = round(
         (result["clarity"] + result["technical_depth"] + result["confidence"]) / 3 * 10
     )
-    return result
+    result.setdefault("strengths", [])
+    result.setdefault("improvements", [])
+    result.setdefault("better_answer", "")
+    return result 
