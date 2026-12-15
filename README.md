@@ -1,9 +1,12 @@
-# careerpilot-ai
 # CareerPilot AI 🚀
 
 **From resume to job-ready: an AI career intelligence platform for students and freshers.**
 
 Built for **SVC Buildathon 2026** · Problem Statement 01: *AI-Powered Education & Career Intelligence Platform*
+
+**Live demo:** https://careerpilot-ai-ryem.onrender.com/app/
+
+> The demo runs on a free server. If it has been idle, the first load can take about a minute.
 
 CareerPilot AI connects the whole career journey in one closed loop. Upload a resume, see which roles you fit, understand your skill gaps, get a week-by-week learning plan, practise a mock interview, and track a readiness score.
 
@@ -21,7 +24,7 @@ CareerPilot AI connects the whole career journey in one closed loop. Upload a re
 ## What makes it different
 
 - **Explainable:** every score shows why (for example, "Missing required skills: docker, aws").
-- **Real ML, not just a chatbot wrapper:** skills are matched with sentence embeddings (`all-MiniLM-L6-v2`) and cosine similarity. Related skills earn partial credit.
+- **Real ML, not just a chatbot wrapper:** skills are matched using sentence embeddings (`all-MiniLM-L6-v2`) and cosine similarity. Related skills earn partial credit. Similarities are precomputed once, so the server needs no PyTorch.
 - **LLM only for generation:** roadmaps, interview questions and answer feedback come from Gemini. Numeric scoring is calculated in code for consistency.
 - **Private by design:** resumes are processed in memory and never stored. The resume file is never sent to the LLM.
 - **Free to run:** free API tier, free open-source model, free learning resources.
@@ -37,15 +40,16 @@ FastAPI backend (Python, Uvicorn)
    v            v               v
 Resume       Matching        Google Gemini API
 Parser       Engine          (roadmap, interview
-(pdfplumber) (MiniLM +       questions, scoring)
-             cosine sim.)
+(pdfplumber) (precomputed    questions, scoring)
+             MiniLM table)
    \            /
-    skills.json, roles.json
+    skills.json, roles.json,
+    skill_similarity.json
 ```
 
 ## Tech stack
 
-Python 3, FastAPI, Uvicorn, Pydantic, pdfplumber, sentence-transformers (PyTorch), Google Gemini API (`google-genai`), python-dotenv, HTML, Tailwind CSS, JavaScript.
+Python 3, FastAPI, Uvicorn, Pydantic, pdfplumber, sentence-transformers (used offline to build the similarity table), Google Gemini API (`google-genai`), python-dotenv, HTML, Tailwind CSS, JavaScript. Hosted on Render.
 
 ## Project structure
 
@@ -61,10 +65,13 @@ careerpilot-ai/
     data/
       skills.json     48 skills
       roles.json      12 roles (required and nice-to-have skills)
+      skill_similarity.json  precomputed skill similarity
+    build_similarity.py   builds skill_similarity.json (run once)
     requirements.txt
     .env.example
   frontend/
     index.html        single-page interface
+  run.bat             starts the app locally on Windows
   Dockerfile
   README.md
 ```
@@ -108,7 +115,23 @@ uvicorn app.main:app --reload
 
 Open **http://127.0.0.1:8000/app/** in your browser. Interactive API docs are at **http://127.0.0.1:8000/docs**.
 
-The first resume analysis downloads the embedding model (about 90 MB) and can take a minute. Later requests are fast.
+No model download is needed. Skill similarities are already stored in `backend/data/skill_similarity.json`. On Windows you can also double-click `run.bat` to start the app.
+
+## Rebuild the similarity table (optional)
+
+Only needed if you change `skills.json` or `roles.json`:
+
+```bash
+pip install sentence-transformers
+python build_similarity.py
+```
+
+## Deploy on Render (free)
+
+1. Create a **Web Service** from this GitHub repository, language **Python 3**.
+2. Build command: `pip install -r backend/requirements.txt`
+3. Start command: `cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+4. Environment variables: `GEMINI_API_KEY`, `GEMINI_MODEL`, and `PYTHON_VERSION` (for example `3.12.8`).
 
 ## How to use
 
@@ -132,7 +155,7 @@ The first resume analysis downloads the embedding model (about 90 MB) and can ta
 ## How scoring works
 
 - Each role has **required** skills (80% weight) and **nice-to-have** skills (20% weight).
-- A skill you list earns full credit. A closely related skill (cosine similarity of at least 0.75) earns 0.6 credit. A missing skill earns none.
+- A skill you list earns full credit. A closely related skill (precomputed cosine similarity of at least 0.75) earns 0.6 credit. A missing skill earns none.
 - `match % = round(80 x required_score + 20 x nice_to_have_score)`
 - Interview answers are scored 0 to 10 on clarity, technical depth and confidence. The overall score and the readiness score are calculated in code.
 
@@ -140,6 +163,7 @@ The first resume analysis downloads the embedding model (about 90 MB) and can ta
 
 - Skill detection uses a 48-skill dictionary, so skills outside it are not recognised.
 - Scanned (image-only) PDFs are not supported yet.
+- The free demo server sleeps when idle, so the first request after a pause is slow.
 - Scores are guidance for self-improvement, not hiring decisions.
 
 ## Future work
